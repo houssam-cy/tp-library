@@ -1,45 +1,60 @@
 package library;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.time.LocalDate;
+import java.util.*;
 
 public class Library {
-    private final Map<String, Book> booksByIsbn = new HashMap<>();
+    private final Map<String, Book> books = new HashMap<>();
+    private final Map<String, Copy> copies = new HashMap<>();
+    private final Map<String, Member> members = new HashMap<>();
+    private final List<Loan> loans = new ArrayList<>();
 
-    public void addBook(String isbn, String title, String author) {
-        if (booksByIsbn.containsKey(isbn)) {
-            throw new IllegalArgumentException("Book with ISBN already exists: " + isbn);
-        }
-        booksByIsbn.put(isbn, new Book(isbn, title, author, true));
+    public void addBook(Book book) {
+        books.put(book.getIsbn(), book);
     }
 
-    public Optional<Book> findBook(String isbn) {
-        return Optional.ofNullable(booksByIsbn.get(isbn));
+    public void addCopy(String isbn, String inventoryNumber) {
+        Book book = books.get(isbn);
+        if (book == null) throw new IllegalArgumentException("Livre inconnu");
+        copies.put(inventoryNumber, new Copy(inventoryNumber, book));
     }
 
-    public boolean borrowBook(String isbn) {
-        Book book = booksByIsbn.get(isbn);
-        if (book == null || !book.isAvailable()) {
-            return false;
-        }
-        book.setAvailable(false);
-        return true;
+    public void registerMember(Member member) {
+        members.put(member.getNumber(), member);
     }
 
-    public boolean returnBook(String isbn) {
-        Book book = booksByIsbn.get(isbn);
-        if (book == null || book.isAvailable()) {
-            return false;
-        }
-        book.setAvailable(true);
-        return true;
+    public Copy findCopy(String inventoryNumber) {
+        Copy copy = copies.get(inventoryNumber);
+        if (copy == null) throw new IllegalArgumentException("Exemplaire inconnu");
+        return copy;
     }
 
-    public List<Book> getAllBooks() {
-        return Collections.unmodifiableList(new ArrayList<>(booksByIsbn.values()));
+    public Loan lend(String memberNumber, String inventoryNumber, LocalDate today) {
+        Member member = members.get(memberNumber);
+        if (member == null) throw new IllegalArgumentException("Membre inconnu");
+        Copy copy = findCopy(inventoryNumber);
+
+        if (!copy.isAvailable()) throw new IllegalStateException("Exemplaire indisponible");
+
+        long activeLoans = loans.stream()
+                .filter(l -> l.getMember().getNumber().equals(memberNumber) && l.isOpen())
+                .count();
+        if (activeLoans >= 5) throw new IllegalStateException("Maximum 5 emprunts en cours");
+
+        copy.setAvailable(false);
+        Loan loan = new Loan(member, copy, today);
+        loans.add(loan);
+        return loan;
+    }
+
+    public void returnCopy(String inventoryNumber, LocalDate today) {
+        Copy copy = findCopy(inventoryNumber);
+        Loan activeLoan = loans.stream()
+                .filter(l -> l.getCopy().getInventoryNumber().equals(inventoryNumber) && l.isOpen())
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Aucun emprunt en cours pour cet exemplaire"));
+
+        activeLoan.close(today);
+        copy.setAvailable(true);
     }
 }
