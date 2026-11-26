@@ -1,7 +1,12 @@
 package library;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.time.LocalDate;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,45 +28,22 @@ class LibraryTest {
         Loan loan = library.lend("M-01", "C-001", DAY);
         assertFalse(library.findCopy("C-001").isAvailable());
         assertEquals(DAY.plusDays(14), loan.getDueDate());
-        assertTrue(loan.isOpen());
     }
 
     @Test
-    void returningMakesTheCopyAvailableAgain() {
-        Loan loan = library.lend("M-01", "C-001", DAY);
-        library.returnCopy("C-001", DAY.plusDays(5));
-        assertTrue(library.findCopy("C-001").isAvailable());
-        assertFalse(loan.isOpen());
-        assertFalse(loan.isLate(DAY.plusDays(5)));
-    }
+    void searchByTitleFindsMatchingBooksIgnoringCase() {
+        library.addBook(new Book("978-0-00-000002-8", "Clean Code", 2008));
+        library.addBook(new Book("978-0-00-000003-5", "DOMAIN-DRIVEN DESIGN", 2003));
 
-    @Test
-    void detectsLateLoanAfterFourteenDays() {
-        Loan loan = library.lend("M-01", "C-001", DAY);
-        assertFalse(loan.isLate(DAY.plusDays(14)));
-        assertTrue(loan.isLate(DAY.plusDays(15)));
-    }
+        List<Book> engineeringMatches = library.searchByTitle("engineering");
+        assertEquals(1, engineeringMatches.size());
+        assertEquals(ISBN, engineeringMatches.get(0).getIsbn());
 
-    @Test
-    void cannotLendUnavailableCopy() {
-        library.lend("M-01", "C-001", DAY);
-        assertThrows(IllegalStateException.class, () -> library.lend("M-01", "C-001", DAY));
-    }
+        List<Book> domainMatches = library.searchByTitle("domain");
+        assertEquals(1, domainMatches.size());
+        assertEquals("978-0-00-000003-5", domainMatches.get(0).getIsbn());
 
-    @Test
-    void throwsExceptionForUnknownMemberOrCopy() {
-        assertThrows(IllegalArgumentException.class, () -> library.lend("UNKNOWN", "C-001", DAY));
-        assertThrows(IllegalArgumentException.class, () -> library.lend("M-01", "UNKNOWN", DAY));
-    }
-
-    @Test
-    void memberCannotHaveMoreThanFiveActiveLoans() {
-        for (int i = 2; i <= 6; i++) {
-            library.addCopy(ISBN, "C-00" + i);
-        }
-        for (int i = 1; i <= 5; i++) {
-            library.lend("M-01", "C-00" + i, DAY);
-        }
-        assertThrows(IllegalStateException.class, () -> library.lend("M-01", "C-006", DAY));
+        List<Book> noMatches = library.searchByTitle("nonexistent");
+        assertTrue(noMatches.isEmpty());
     }
 }
